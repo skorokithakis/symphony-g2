@@ -3,8 +3,8 @@
 An Even Realities G2 plugin for
 [Symphony](https://github.com/skorokithakis/symphony), a self-hosted web UI
 that runs your coding agent on tickets. The phone settings page configures it,
-and the glasses show the tickets that need your input, with Skip and Done
-actions. A long press dictates a reply with [Soniox](https://soniox.com).
+and the glasses list the tickets that need your input, with a Done
+action. A long press dictates a reply with [Soniox](https://soniox.com).
 
 ## Use it with your own Symphony
 
@@ -64,7 +64,8 @@ The phone page has four fields, saved through the SDK bridge local storage
 
 The glasses need the Symphony base URL and token; until both are set they show
 a short reminder. The Soniox key is only needed for voice replies and does not
-hold up the queue. Double-press on the glasses opens the system exit dialog.
+hold up the ticket list. Double-press on the glasses opens the system exit
+dialog.
 
 The Soniox region is free text and optional. Leave it empty or set `us` for the
 default `wss://stt-rt.soniox.com` endpoint; any other value `<region>` uses
@@ -80,14 +81,22 @@ For development, `npm run dev` reads `SYMPHONY_BASE_URL`, `SYMPHONY_API_KEY`,
 any setting that is not stored. A value saved in the form takes precedence.
 `npm run build` never includes them, so a packed `.ehpk` carries no keys.
 
-## Queue
+## Ticket list
 
 The glasses poll `GET /api/v1/tickets?state=Needs Input` every three seconds
-and show the oldest ticket whose latest agent comment ends a turn, meaning a
-comment whose kind is `final`, `final · ...`, `context: ...`, `error`,
-`cleanup`, `qa` or `restart` after the last human comment. Notices such as
-`workspace` do not count, and neither does a ticket the user has just answered
-while Symphony waits for its next poll.
+and show the newest ticket first, by `state_changed_at`, as `<id> · <title>`.
+The list holds at most 20 tickets; older ones are left out. Press a row to
+open that ticket. While a ticket is open, the poll fetches only that ticket
+and the glasses return to the list when it leaves Needs Input. The list is
+redrawn only when its rows change, because redrawing moves the selection back
+to the first row. When no ticket needs input the glasses show `Nothing needs
+input`.
+
+An open ticket shows the header and the latest agent comment that ends a turn,
+meaning a comment whose kind is `final`, `final · ...`, `context: ...`,
+`error`, `cleanup`, `qa` or `restart` after the last human comment. Notices
+such as `workspace` do not count. Until there is such a comment, the ticket
+shows `Waiting for the agent's reply`.
 
 The header shows the ticket id and title, followed by the agent's message with
 its `*Symphony · ...*` footer removed. A long reply is split into screen-sized
@@ -100,32 +109,27 @@ A title longer than one page is cut with an ellipsis. A run of text without
 spaces that is longer than a page, such as a long URL, is cut off at the
 screen edge.
 
-The contextual menu has two items:
+The contextual menu has one item, **Done**, which runs the `done` action when
+the open ticket's `allowed_actions` includes it. It does nothing on the list.
 
-- **Skip** moves the current ticket to the tail, in memory only. Skipping it
-  again moves it to the tail again, so repeated skips cycle the whole queue.
-- **Done** runs the `done` action when the ticket's `allowed_actions` includes
-  it.
-
-When no ticket is ready the glasses show `Nothing needs input`. Network and API
-failures show a short error line with Symphony's `error` text, and polling
-continues.
+Network and API failures show a short error line with Symphony's `error` text,
+and polling continues. Double-press on an open ticket returns to the list.
 
 ## Voice replies
 
-When the current ticket's `allowed_actions` includes `reply`, holding the
+When the open ticket's `allowed_actions` includes `reply`, holding the
 glasses starts the microphone and shows `Listening...`. Releasing it stops the
 microphone, ends the Soniox stream and waits for the final tokens before
 showing the transcript with `Press to send, double press to discard`.
 
-- Press posts the transcript as a comment and shows the next ready ticket.
+- Press posts the transcript as a comment and returns to the list.
 - Double press discards it and returns to the ticket.
 - An empty transcript returns to the ticket without posting anything.
 - Soniox and post failures show a short error line. A failed post keeps the
   transcript on the confirming screen so another press can retry it.
 
 Polling is paused while recording, confirming or showing the contextual menu,
-so the screen does not change under the user. Double press in the viewing state
+so the screen does not change under the user. Double-press on the ticket list
 still opens the system exit dialog.
 
 ## Question cards
@@ -184,11 +188,11 @@ accepted (`npx evenhub testers` shows `Active`).
 | File | Purpose |
 | --- | --- |
 | `index.html` | Phone page markup: the settings form. |
-| `src/main.ts` | Entry point: form wiring, polling, queue, menu, voice replies and question flow. |
+| `src/main.ts` | Entry point: form wiring, polling, ticket list, menu, voice replies and question flow. |
 | `src/settings.ts` | Settings type, bridge local storage reads and writes. |
 | `src/symphony.ts` | Symphony `/api/v1` client: tickets, comments, questions and actions. |
 | `src/soniox.ts` | Soniox real-time WebSocket transcription session. |
-| `src/queue.ts` | Queue ordering and the turn-ending reply rule. |
+| `src/queue.ts` | Ticket list ordering and row text, and the turn-ending reply rule. |
 | `src/questions.ts` | Question callout stripping, list rows and answer body formatting. |
 | `src/flow.ts` | Question-page and review-page state transitions. |
 | `src/text.ts` | UTF-8 byte truncation, preview budgets and the text container limit. |

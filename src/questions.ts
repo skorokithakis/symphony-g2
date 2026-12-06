@@ -6,8 +6,12 @@ import {
   truncateWithEllipsis,
 } from './text'
 
-const MAX_LIST_ROWS = 20
-const MAX_LIST_ITEM_BYTES = 63
+/*
+ * The SDK rejects a list with more than 20 items or an item above 63 UTF-8
+ * bytes. Both limits also apply to the ticket list on the start screen.
+ */
+export const MAX_LIST_ROWS = 20
+export const MAX_LIST_ITEM_BYTES = 63
 const MAX_QUESTION_BYTES = 120
 const MAX_HEADING_ERROR_BYTES = 60
 const REVIEW_INSTRUCTIONS =
@@ -61,7 +65,7 @@ function plain(text: string): string {
   return text.replaceAll('*', '∗')
 }
 
-function clipRow(text: string): string {
+export function listItemText(text: string): string {
   return truncateToBytes(text, MAX_LIST_ITEM_BYTES).trimEnd()
 }
 
@@ -74,7 +78,7 @@ function optionRow(
     option.detail === '' ? option.label : `${option.label} - ${option.detail}`
   const box = many ? (selected ? '[x] ' : '[ ] ') : ''
   const star = option.recommended ? '★ ' : ''
-  return clipRow(`${box}${star}${text}`)
+  return listItemText(`${box}${star}${text}`)
 }
 
 export function questionRows(

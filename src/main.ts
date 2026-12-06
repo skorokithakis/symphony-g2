@@ -4,9 +4,9 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import {
   MENU_DONE_ITEM_ID,
-  MENU_SKIP_ITEM_ID,
   rebuildQuestionPage,
   rebuildTextPage,
+  rebuildTicketListPage,
   showGlassesText,
   startGlassesPage,
 } from './glasses'
@@ -19,7 +19,7 @@ import {
   type FlowScreens,
   type QuestionFlow,
 } from './flow'
-import { latestTurnEndingReply, orderQueue } from './queue'
+import { latestTurnEndingReply, newestFirst, ticketRow } from './queue'
 import { answerBody } from './questions'
 import { startTranscription, type TranscriptionSession } from './soniox'
 import {
@@ -29,6 +29,7 @@ import {
   runAction,
   type TicketComment,
   type TicketDetail,
+  type TicketSummary,
 } from './symphony'
 import {
   loadSettings,
@@ -47,6 +48,8 @@ import {
 import './style.css'
 
 const POLL_INTERVAL_MS = 3000
+const NOTHING_NEEDS_INPUT = 'Nothing needs input'
+const WAITING_FOR_REPLY = "Waiting for the agent's reply"
 
 /*
  * The bridge must be ready before any SDK call; on hardware this waits for the
@@ -95,7 +98,15 @@ function fillForm(settings: Settings): void {
   sonioxRegionInput.value = settings.sonioxRegion
 }
 
-type CurrentTicket = { ticket: TicketDetail; reply: TicketComment }
+/*
+ * `reply` is null while the agent has not ended its turn since the last human
+ * comment. Such a ticket is open and polled, but shows a waiting notice
+ * instead of pages.
+ */
+type CurrentTicket = {
+  ticket: TicketDetail
+  reply: TicketComment | null
+}
 type Confirming = { ticket: TicketDetail; transcript: string }
 
 type RecordingTarget =
@@ -120,19 +131,24 @@ let transition = 0
 /* Invalidates a queued gesture captured before the screen changed. */
 let screenGeneration = 1
 
-/* Each skip gets a new number so skipping a ticket again moves it to the tail. */
-let skipOrder = 0
-const skips = new Map<string, number>()
+/*
+ * The start screen. `listTickets` holds the rows the last poll returned, in
+ * display order, so the list can be shown again without waiting for a poll.
+ * `listShown` says whether the page built from them is on screen.
+ */
+let listTickets: TicketSummary[] = []
+let listShown = false
 
 /* Re-drawing identical text would reset the container's scroll position. */
 let shownText: string | null = null
 
 /*
  * The ticket text is paged. `pages` and `pageIndex` describe the ticket text
- * on screen and are only valid while `current` is set. `pageKey` is what the
- * pages were made from, the message and the question count that the footer
- * shows: the same key keeps the page when a poll repeats the ticket or the
- * question flow returns to it, and any other key starts at page 1.
+ * on screen and are only valid while `current` is set with a reply; without
+ * one `pages` is empty. `pageKey` is what the pages were made from, the
+ * message and the question count that the footer shows: the same key keeps
+ * the page when a poll repeats the ticket or the question flow returns to it,
+ * and any other key starts at page 1.
  */
 let pageKey: string | null = null
 let pages: string[] = []
@@ -183,17 +199,58 @@ async function render(text: string): Promise<boolean> {
   if (shown) {
     shownText = text
     textLayout = true
+    listShown = false
     screenGeneration += 1
   }
   return shown
+}
+
+/*
+ * Each list page replaces the text container, so the next text screen has to
+ * be a full rebuild rather than a text upgrade.
+ */
+async function showListPage(rows: string[]): Promise<boolean> {
+  if (!(await rebuildTicketListPage(bridge, rows))) return false
+  shownText = null
+  textLayout = false
+  screenGeneration += 1
+  return true
 }
 
 async function showQuestionPage(question: string, rows: string[]): Promise<boolean> {
   if (!(await rebuildQuestionPage(bridge, question, rows))) return false
   shownText = null
   textLayout = false
+  listShown = false
   screenGeneration += 1
   return true
+}
+
+/*
+ * Draws the start screen from `tickets`: the list, or a text screen when
+ * there is nothing to list. The rows are remembered only once they are on
+ * screen, so a press always resolves against the list that was drawn.
+ */
+async function showTicketList(tickets: TicketSummary[]): Promise<boolean> {
+  const shown =
+    tickets.length === 0
+      ? await render(NOTHING_NEEDS_INPUT)
+      : await showListPage(tickets.map(ticketRow))
+  if (!shown) return false
+  listTickets = tickets
+  listShown = tickets.length > 0
+  return true
+}
+
+/*
+ * A poll must not rebuild a list whose rows read the same, because every
+ * rebuild moves the focus back to the first row. The drawn labels are what
+ * is compared: a change hidden by the row byte limit does not move the focus.
+ */
+function sameRows(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length && left.every((row, index) => row === right[index])
+  )
 }
 
 const screens: FlowScreens = { renderText: render, renderQuestion: showQuestionPage }
@@ -230,6 +287,10 @@ async function drainRefresh(): Promise<void> {
 /*
  * The fetch runs outside the transition queue. Applying its result goes
  * through the queue and is dropped if any transition happened meanwhile.
+ *
+ * On the start screen the poll fetches the list summaries only; fetching
+ * every ticket's detail would be one request per ticket every three seconds.
+ * With a ticket open it fetches that ticket alone.
  */
 async function runRefresh(): Promise<void> {
   if (!isViewing() || menuOpen) return
@@ -243,34 +304,57 @@ async function runRefresh(): Promise<void> {
       return
     }
 
-    const summaries = await listNeedsInputTickets(settings)
-    if (epoch !== transition) return
-    const tickets = orderQueue(summaries, skips)
-
-    for (const summary of tickets) {
+    if (current === null) {
+      const summaries = await listNeedsInputTickets(settings)
       if (epoch !== transition) return
-      const ticket = await getTicket(settings, summary.id)
-      if (ticket.state !== 'Needs Input') continue
-
-      const reply = latestTurnEndingReply(ticket.comments)
-      if (reply === null) continue
-
-      await enqueue(() => applyTicket(epoch, ticket, reply))
+      await enqueue(() => applyList(epoch, summaries))
       return
     }
 
-    await enqueue(() => applyText(epoch, 'Nothing needs input'))
+    const ticket = await getTicket(settings, current.ticket.id)
+    if (epoch !== transition) return
+    await enqueue(() => applyTicket(epoch, ticket))
   } catch (error) {
     await enqueue(() => applyText(epoch, errorText(errorMessage(error))))
   }
 }
 
-async function applyTicket(
-  epoch: number,
-  ticket: TicketDetail,
-  reply: TicketComment,
-): Promise<void> {
+async function applyList(epoch: number, summaries: TicketSummary[]): Promise<void> {
   if (epoch !== transition) return
+  const tickets = newestFirst(summaries)
+  if (listShown && sameRows(tickets.map(ticketRow), listTickets.map(ticketRow))) {
+    return
+  }
+  await showTicketList(tickets)
+}
+
+async function applyTicket(epoch: number, ticket: TicketDetail): Promise<void> {
+  if (epoch !== transition) return
+  if (ticket.state !== 'Needs Input') {
+    await returnToTicketList()
+    return
+  }
+  await showTicket(ticket)
+}
+
+/*
+ * The screen of an open ticket from a fresh detail: the page the reader was
+ * on when the reply is unchanged, page 1 for a new reply, or the waiting
+ * notice while the agent has not replied yet. Like every screen change, the
+ * state is committed only once the glasses show it, so a failed draw is
+ * retried by the next poll.
+ */
+async function showTicket(ticket: TicketDetail): Promise<void> {
+  const reply = latestTurnEndingReply(ticket.comments)
+  if (reply === null) {
+    if (!(await render(WAITING_FOR_REPLY))) return
+    pageKey = null
+    pages = []
+    pageIndex = 0
+    current = { ticket, reply: null }
+    return
+  }
+
   const count = reply.questions.length
   const message = ticketMessage(ticket, reply)
   const key = `${count}\n${message}`
@@ -293,18 +377,52 @@ async function applyTicket(
   current = { ticket, reply }
 }
 
+/*
+ * An error replaces whatever was on screen without ending an open ticket, so
+ * the next poll goes back to that ticket instead of to the list.
+ */
 async function applyText(epoch: number, text: string): Promise<void> {
   if (epoch !== transition) return
-  if (await render(text)) current = null
+  await render(text)
+}
+
+/*
+ * Leaves the open ticket for the start screen. The rows are the ones from
+ * before the ticket was opened, so they may still list it; the refresh brings
+ * the list up to date. The ticket stays active until the list is on screen:
+ * clearing it first would leave its page on screen with the gestures of the
+ * list, where a double press opens the exit dialog.
+ */
+async function returnToTicketList(): Promise<boolean> {
+  if (!(await showTicketList(listTickets))) return false
+  current = null
+  requestRefresh()
+  return true
+}
+
+/* The ticket's own screen: the page the reader is on, or the waiting notice. */
+function ticketScreenText(): string | null {
+  if (current === null) return null
+  return current.reply === null ? WAITING_FOR_REPLY : pages[pageIndex]
+}
+
+/*
+ * Input may only act on a ticket whose own page or waiting notice is what is
+ * shown. While a poll error line has replaced it, press, long press and Done
+ * do nothing until the next poll brings the ticket back.
+ */
+function ticketScreenShown(): boolean {
+  return textLayout && shownText !== null && shownText === ticketScreenText()
 }
 
 /*
  * `pages` always belongs to `current`, so this shows the page the reader was
- * on after a reply was discarded or the question flow was cancelled.
+ * on after a reply was discarded or the question flow was cancelled, or the
+ * waiting notice if the agent has not replied yet.
  */
 async function showCurrentTicket(): Promise<boolean> {
-  if (current === null) return render('Nothing needs input')
-  return render(pages[pageIndex])
+  const text = ticketScreenText()
+  return text === null ? showTicketList(listTickets) : render(text)
 }
 
 /*
@@ -316,10 +434,11 @@ async function showCurrentTicket(): Promise<boolean> {
 async function turnPage(step: number): Promise<void> {
   /*
    * Swipes belong to the ticket page, not to a recording, a confirm screen,
-   * the question flow or the menu. An error line can be on screen while
-   * `current` is still set, so the shown text is what decides.
+   * the question flow, the list or the menu. An error line can be on screen
+   * while `current` is still set, so the shown text is what decides.
    */
   if (!isViewing() || menuOpen || current === null) return
+  if (current.reply === null) return
   if (!textLayout || shownText !== pages[pageIndex]) return
   const target = pageIndex + step
   if (target < 0 || target >= pages.length) return
@@ -404,6 +523,7 @@ async function handleLongPressStart(): Promise<void> {
   }
 
   if (confirming !== null || current === null) return
+  if (!ticketScreenShown()) return
   if (!current.ticket.allowed_actions.includes('reply')) return
   await beginRecording({ kind: 'reply', ticket: current.ticket })
 }
@@ -452,7 +572,10 @@ async function cancelFlow(): Promise<void> {
 
 async function openQuestionFlow(): Promise<void> {
   const active = current
-  if (active === null || active.reply.questions.length === 0) return
+  /* A ticket with no reply yet has no questions to answer. */
+  if (active === null || active.reply === null) return
+  if (active.reply.questions.length === 0) return
+  if (!ticketScreenShown()) return
   if (!active.ticket.allowed_actions.includes('reply')) return
 
   const opened: QuestionFlow = {
@@ -468,8 +591,47 @@ async function openQuestionFlow(): Promise<void> {
   if (await showQuestionAt(opened, 0, new Set(), screens)) flow = opened
 }
 
+/*
+ * A list press is either a row of the question flow or a row of the start
+ * screen. The generation check in onGesture has already made sure the screen
+ * is the one the press was made on, so the row index refers to `listTickets`
+ * as drawn and not to a newer poll result. The row name is checked against
+ * the drawn row as well, because a poll can have reordered the list between
+ * the press and its delivery; the old index would then open another ticket.
+ * Row zero arrives with no index, because protobuf omits zero.
+ */
 async function handleListSelect(index?: number, name?: string): Promise<void> {
-  if (flow !== null) await handleRow(flow, index, name, screens)
+  if (flow !== null) {
+    await handleRow(flow, index, name, screens)
+    return
+  }
+  if (!listShown) return
+  const ticket = listTickets[index ?? 0]
+  if (ticket === undefined) return
+  if (name !== undefined && name !== ticketRow(ticket)) return
+  await openTicket(ticket.id)
+}
+
+/*
+ * The list stays on screen until the ticket's page is ready, so a failed
+ * fetch or draw leaves it usable and another press can retry. A row can be
+ * stale and name a ticket that has left Needs Input; that is left to the
+ * poll, which rebuilds the list without it.
+ */
+async function openTicket(id: string): Promise<void> {
+  let ticket: TicketDetail
+  try {
+    ticket = await getTicket(settings, id)
+  } catch (error) {
+    await render(errorText(errorMessage(error)))
+    return
+  }
+
+  if (ticket.state === 'Needs Input') {
+    await showTicket(ticket)
+    return
+  }
+  requestRefresh()
 }
 
 /* One post path for the plain confirm screen and the question review. */
@@ -496,8 +658,7 @@ async function sendReview(active: QuestionFlow): Promise<void> {
 
   if (!(await sendBody(active.ticket.id, body, (line) => showReview(active, screens, line)))) return
   flow = null
-  current = null
-  requestRefresh()
+  await returnToTicketList()
 }
 
 async function sendReply(): Promise<void> {
@@ -507,20 +668,17 @@ async function sendReply(): Promise<void> {
   const retry = (line: string) =>
     render(replyConfirmText(active.transcript, line))
   if (!(await sendBody(active.ticket.id, active.transcript, retry))) return
+  /*
+   * Cleared before the list is drawn, so a second press can never post the
+   * transcript again even if drawing the list fails.
+   */
   confirming = null
-  current = null
-  requestRefresh()
+  await returnToTicketList()
 }
 
 async function discardReply(): Promise<void> {
   if (confirming === null) return
   if (await showCurrentTicket()) confirming = null
-}
-
-function skipTicket(ticket: TicketDetail): void {
-  skips.set(ticket.id, ++skipOrder)
-  if (current?.ticket.id === ticket.id) current = null
-  requestRefresh()
 }
 
 async function completeTicket(ticket: TicketDetail): Promise<void> {
@@ -530,15 +688,22 @@ async function completeTicket(ticket: TicketDetail): Promise<void> {
     return
   }
 
+  let updated: TicketDetail
   try {
-    await runAction(settings, ticket.id, 'done')
+    updated = await runAction(settings, ticket.id, 'done')
   } catch (error) {
     await render(errorText(errorMessage(error)))
     return
   }
 
-  if (current?.ticket.id === ticket.id) current = null
-  requestRefresh()
+  /*
+   * When the list cannot be drawn the ticket stays on screen until the next
+   * poll. The detail Symphony returned has the ticket past done, so Done
+   * cannot run twice on it.
+   */
+  if (!(await returnToTicketList()) && current !== null) {
+    current = { ticket: updated, reply: current.reply }
+  }
 }
 
 async function handleClick(): Promise<void> {
@@ -565,19 +730,27 @@ async function handleDoubleClick(): Promise<void> {
     await cancelFlow()
     return
   }
+  if (current !== null) {
+    await returnToTicketList()
+    return
+  }
 
   // Mode 1 shows the system confirmation dialog; mode 0 from the root page is
   // rejected during app review.
   await bridge.shutDownPageContainer(1)
 }
 
+/*
+ * The menu is on every screen, so an item can also be chosen on the start
+ * screen, where there is no ticket to act on.
+ */
 async function selectMenuItem(itemID: number): Promise<void> {
   if (!isViewing() || menuTicketId === null) return
+  if (itemID !== MENU_DONE_ITEM_ID) return
+  if (!ticketScreenShown()) return
   const ticket = current?.ticket
   if (ticket === undefined || ticket.id !== menuTicketId) return
-
-  if (itemID === MENU_SKIP_ITEM_ID) skipTicket(ticket)
-  else if (itemID === MENU_DONE_ITEM_ID) await completeTicket(ticket)
+  await completeTicket(ticket)
 }
 
 async function saveSettingsAndRefresh(): Promise<void> {
@@ -595,6 +768,15 @@ async function saveSettingsAndRefresh(): Promise<void> {
   current = null
   confirming = null
   flow = null
+
+  /*
+   * The rows on screen belong to the old server. A press queued on them must
+   * not fetch its id from the new one, so the rows are dropped and the
+   * generation moves; the poll draws the new server's list.
+   */
+  listTickets = []
+  listShown = false
+  screenGeneration += 1
 
   const active = recording
   if (active !== null) await stopRecording(active)

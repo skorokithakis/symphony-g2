@@ -42,16 +42,16 @@ export const TEXT_INNER_BOX = {
  * main.ts. They are exported so the two cannot drift apart, and they start at
  * one because zero is reserved by the contextual menu protocol.
  */
-export const MENU_SKIP_ITEM_ID = 1
-export const MENU_DONE_ITEM_ID = 2
+export const MENU_DONE_ITEM_ID = 1
 
 /*
  * The menu is declared with the page and the OS holds it. Every rebuild must
- * carry it again, otherwise the host clears the custom menu.
+ * carry it again, otherwise the host clears the custom menu. The same menu
+ * is on every screen because a page cannot swap menus per screen; main.ts
+ * ignores Done when no ticket is open.
  */
 const menu = new MenuContainerProperty({
   menuItems: [
-    new MenuItemProperty({ itemName: 'Skip', itemID: MENU_SKIP_ITEM_ID }),
     new MenuItemProperty({ itemName: 'Done', itemID: MENU_DONE_ITEM_ID }),
   ],
 })
@@ -177,12 +177,20 @@ function pageText(content: string, height: number, capture: number): TextContain
   })
 }
 
-function questionList(rows: string[]): ListContainerProperty {
+/*
+ * The question cards leave the top 96 pixels for their heading. The ticket
+ * list has no heading, so it takes the whole canvas and shows more rows.
+ */
+function listContainer(
+  rows: string[],
+  yPosition: number,
+  height: number,
+): ListContainerProperty {
   return new ListContainerProperty({
     xPosition: 0,
-    yPosition: 96,
-    width: 576,
-    height: 192,
+    yPosition,
+    width: TEXT_WIDTH,
+    height,
     borderWidth: 0,
     borderColor: 5,
     paddingLength: 4,
@@ -252,7 +260,24 @@ export function rebuildQuestionPage(
     new RebuildPageContainer({
       containerTotalNum: 2,
       textObject: [pageText(question, 96, 0)],
-      listObject: [questionList(rows)],
+      listObject: [listContainer(rows, 96, 192)],
+    }),
+  )
+}
+
+/*
+ * The start screen. It carries no text container, so the next text screen
+ * has to be a full rebuild rather than a text upgrade.
+ */
+export function rebuildTicketListPage(
+  bridge: EvenAppBridge,
+  rows: string[],
+): Promise<boolean> {
+  return rebuild(
+    bridge,
+    new RebuildPageContainer({
+      containerTotalNum: 1,
+      listObject: [listContainer(rows, 0, TEXT_HEIGHT)],
     }),
   )
 }

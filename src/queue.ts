@@ -1,3 +1,4 @@
+import { MAX_LIST_ROWS, listItemText } from './questions'
 import type { TicketComment, TicketSummary } from './symphony'
 
 /*
@@ -61,28 +62,26 @@ export function latestTurnEndingReply(
 }
 
 /*
- * Symphony lists tickets by updated_at, which changes when a notice lands, not
- * by when the agent started waiting. The queue needs the latter so the oldest
- * waiting ticket stays in front. Skipped tickets move behind every ticket that
- * has not been skipped, in skip order, so repeated skips cycle the whole queue.
+ * The start screen lists the ticket the agent most recently started waiting
+ * on first, because that is the one the user is most likely to have in mind.
+ * Symphony lists tickets by updated_at, which changes when a notice lands, so
+ * the order is computed here from state_changed_at. The id only breaks a tie
+ * so the order stays the same between polls; it is not a second sort key.
+ * Beyond the SDK's row limit the oldest tickets are dropped, since the list
+ * cannot scroll to them anyway.
  */
-export function orderQueue(
-  tickets: TicketSummary[],
-  skips: ReadonlyMap<string, number>,
-): TicketSummary[] {
-  const ordered = [...tickets].sort((left, right) => {
-    const difference =
-      Date.parse(left.state_changed_at) - Date.parse(right.state_changed_at)
-    return difference !== 0 ? difference : left.id.localeCompare(right.id)
-  })
-
-  return [
-    ...ordered.filter((ticket) => !skips.has(ticket.id)),
-    ...ordered
-      .filter((ticket) => skips.has(ticket.id))
-      .sort(
-        (left, right) =>
-          (skips.get(left.id) ?? 0) - (skips.get(right.id) ?? 0),
-      ),
-  ]
+export function newestFirst(tickets: TicketSummary[]): TicketSummary[] {
+  return [...tickets]
+    .sort((left, right) => {
+      const difference =
+        Date.parse(right.state_changed_at) - Date.parse(left.state_changed_at)
+      return difference !== 0 ? difference : left.id.localeCompare(right.id)
+    })
+    .slice(0, MAX_LIST_ROWS)
 }
+
+/* One row of the start screen, cut to the SDK's list item limit. */
+export function ticketRow(ticket: TicketSummary): string {
+  return listItemText(`${ticket.id} · ${ticket.title}`)
+}
+
