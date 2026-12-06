@@ -41,6 +41,19 @@ const PAGE_BOX = {
 const PAGE_LINES = Math.floor(PAGE_BOX.height / LINE_HEIGHT)
 
 /*
+ * What goes between a page's text and its footer: the newline that ends the
+ * text, then one filler line for each line the text leaves free. Each filler
+ * line holds a single space, because the firmware may drop empty lines: with
+ * empty filler lines, the footer was seen right under the text on the glasses,
+ * though it is not known whether the glasses ran that build. A cut overlong
+ * word can measure more than PAGE_LINES lines, so the count never goes below
+ * zero.
+ */
+function separatorFor(textLines: number): string {
+  return `\n${' \n'.repeat(Math.max(0, PAGE_LINES - textLines))}`
+}
+
+/*
  * The whole ticket text, before paging. main.ts compares this between polls to
  * tell an unchanged ticket, which keeps its page, from a new reply or another
  * ticket, which starts at page 1.
@@ -76,11 +89,11 @@ export function ticketPages(message: string, questionCount: number): string[] {
    * split, so the split is repeated with the longer footer whenever the count
    * gained a digit; that can happen only from 9 to 10, 99 to 100 and so on.
    *
-   * The newlines that push the footer to the bottom line are counted too. A
-   * page has at least one line, so at most PAGE_LINES of them are needed, and
-   * the budget always reserves that many.
+   * The filler lines that push the footer to the bottom line are counted too.
+   * A page has at least one line, so at most PAGE_LINES - 1 of them are
+   * needed, and the budget always reserves that many.
    */
-  const longestSeparator = '\n'.repeat(PAGE_LINES)
+  const longestSeparator = separatorFor(1)
   const footerBytes = (pages: number): number =>
     textBytes(`${longestSeparator}${pages}/${pages}${questions}`)
   let budgeted = 1
@@ -101,13 +114,8 @@ export function ticketPages(message: string, questionCount: number): string[] {
      */
     const budget = MAX_TEXT_BYTES - textBytes(longestSeparator + footer)
     const text = truncateWithMarker(page, budget).trimEnd()
-    /*
-     * A cut overlong word can still measure more than PAGE_LINES lines, so
-     * the footer always gets at least the one newline that ends the text.
-     */
     const lines = measureTextWrap(text, PAGE_BOX.width).lineCount
-    const separator = '\n'.repeat(Math.max(1, PAGE_LINES - lines + 1))
-    return `${text}${separator}${footer}`
+    return `${text}${separatorFor(lines)}${footer}`
   })
 }
 

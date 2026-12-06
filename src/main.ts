@@ -75,6 +75,10 @@ if (!(form instanceof HTMLFormElement)) {
 const status = document.getElementById('status')
 if (!status) throw new Error('Status element is missing from index.html')
 
+const version = document.getElementById('version')
+if (!version) throw new Error('Version element is missing from index.html')
+version.textContent = `Version ${__APP_VERSION__}`
+
 function readForm(): Settings {
   return {
     symphonyBaseUrl: symphonyBaseUrlInput.value.trim(),

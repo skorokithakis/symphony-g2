@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 /*
@@ -14,12 +15,22 @@ const ENVIRONMENT_DEFAULTS = {
 }
 
 export default defineConfig(({ command }) => ({
-  define: Object.fromEntries(
-    Object.entries(ENVIRONMENT_DEFAULTS).map(([constant, variable]) => [
-      constant,
-      JSON.stringify(command === 'serve' ? (process.env[variable] ?? '') : ''),
-    ]),
-  ),
+  define: {
+    ...Object.fromEntries(
+      Object.entries(ENVIRONMENT_DEFAULTS).map(([constant, variable]) => [
+        constant,
+        JSON.stringify(command === 'serve' ? (process.env[variable] ?? '') : ''),
+      ]),
+    ),
+    /*
+     * Shown on the settings page so the user can tell which build the glasses
+     * run. The release steps keep package.json and app.json on the same
+     * version, so either would do.
+     */
+    __APP_VERSION__: JSON.stringify(
+      JSON.parse(readFileSync('package.json', 'utf8')).version,
+    ),
+  },
   // `host: true` keeps the dev server reachable from the phone over the LAN,
   // which is what the QR sideload flow needs.
   server: { host: true, port: 5173 },
