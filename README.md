@@ -12,10 +12,11 @@ Even Hub only lets a plugin reach the origins listed in its manifest, and the
 list is fixed when the package is built. There is no shared public build, so
 you pack and upload your own private one:
 
-1. Copy `app.json` to `app.local.json` (it is gitignored).
-2. In `app.local.json`, replace `https://symphony.example.com` in the network
-   whitelist with the origin of your Symphony daemon, and change `package_id`
-   to one you own (package ids are unique on Even Hub).
+1. Set the `SYMPHONY_G2_ORIGIN` environment variable to the origin of your
+   Symphony daemon, such as `https://symphony.example.com`. An `https://`
+   origin with no path is required.
+2. Change `package_id` in `app.json` to one you own (package ids are unique on
+   Even Hub).
 3. Build, pack and upload it as described in [Publish](#publish), and add your
    Even Hub account as a tester.
 4. Open the plugin's settings page on the phone and fill in your Symphony base
@@ -152,17 +153,24 @@ voice note last.
 npm run build
 ```
 
+To produce an installable package, `npm run pack` builds the app and packs
+`symphony.ehpk` from a manifest generated from `app.json` with the placeholder
+origin replaced by `SYMPHONY_G2_ORIGIN`. It fails if that variable is unset or
+is not an `https://` origin without a path.
+
 ## Publish
 
 The plugin is installed through the Even Hub beta channel, with your own
-account as a tester. Pack from `app.local.json`, the copy with your daemon's
-origin (see [Use it with your own Symphony](#use-it-with-your-own-symphony)).
-To ship a new version, bump `version` in `app.json` and `app.local.json`,
-then:
+account as a tester. The committed `app.json` has a placeholder in its network
+whitelist, so the package is built from a manifest generated at pack time:
+`npm run pack` builds the app, replaces `https://symphony.example.com` with
+the value of `SYMPHONY_G2_ORIGIN` in a copy of `app.json` written to the OS
+temp dir, and packs `symphony.ehpk` from it (see
+[Use it with your own Symphony](#use-it-with-your-own-symphony)). To ship a
+new version, bump `version` in `app.json` and `package.json`, then:
 
 ```bash
-npm run build
-npx evenhub pack app.local.json dist -o symphony.ehpk
+npm run pack
 npx evenhub upload symphony.ehpk -m "<changelog>"
 npx evenhub promote <version> --to beta
 ```
@@ -192,9 +200,9 @@ accepted (`npx evenhub testers` shows `Active`).
 
 `app.json` whitelists the Soniox regional endpoints (`wss://stt-rt.soniox.com` for
 the default region, plus the `eu`, `jp` and `in` hosts) for speech-to-text and a
-placeholder Symphony origin, `https://symphony.example.com`. Your
-`app.local.json` replaces the placeholder with the real origin. When you change
-permissions in `app.json`, copy the change to `app.local.json`.
+placeholder Symphony origin, `https://symphony.example.com`. `npm run pack`
+replaces the placeholder with the real origin from `SYMPHONY_G2_ORIGIN` when it
+builds the package.
 
 ## License
 

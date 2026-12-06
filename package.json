@@ -1,7 +1,7 @@
 {
   "name": "symphony-g2",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "pack": "npm run build && node scripts/pack.mjs",
     "preview": "vite preview",
     "simulate": "node node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173 --aid alsa:pulse"
   },

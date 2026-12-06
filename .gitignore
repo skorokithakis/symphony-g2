@@ -2,4 +2,6 @@
 node_modules/
 dist/
 *.ehpk
+# No longer used (npm run pack injects the origin), but old checkouts may still
+# have one with the real origin, so it stays ignored.
 app.local.json

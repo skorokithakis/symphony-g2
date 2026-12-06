@@ -2,37 +2,35 @@
 
 ## Manifests
 
-This repository is public. The real Symphony origin must never be committed.
+This repository is public. The real Symphony origin must never be committed or
+printed (in commits, tickets, gnosis entries, the README or terminal output).
 
-- `app.json` is the committed manifest. Its network whitelist has the
-  placeholder `https://symphony.example.com`. Keep it that way.
-- `app.local.json` is the manifest used for real builds. It is gitignored and
-  exists only on the maintainer's machine. It has the real Symphony origin in
-  the whitelist. Never print its origin in commits, tickets, gnosis entries or
-  the README.
-- The two files must stay identical except for that origin. When you change
-  anything in `app.json` (permissions, whitelist hosts, `min_sdk_version`,
-  `name` and so on), make the same change in `app.local.json`. If
-  `app.local.json` does not exist, stop and ask the user. Do not create it with
-  a guessed origin.
+- `app.json` is the only manifest. Its network whitelist has the placeholder
+  `https://symphony.example.com`. Keep it that way.
+- The real origin comes from the `SYMPHONY_G2_ORIGIN` environment variable at
+  pack time. `npm run pack` builds the app, replaces the placeholder in a copy
+  of `app.json` written to the OS temp dir, and packs `symphony.ehpk` from that
+  copy. It fails if the variable is unset, is not an `https://` origin without
+  a path, or the placeholder is missing from `app.json`.
+- Never ask for the value of `SYMPHONY_G2_ORIGIN` and never write it to a file
+  in the repository.
 
 ## Release
 
 To ship a new version:
 
-1. Bump `version` in `app.json`, `app.local.json` and `package.json`. All
-   three must have the same value.
-2. Build and pack from the local manifest, never from `app.json`:
+1. Bump `version` in `app.json` and `package.json`. Both must have the same
+   value.
+2. With `SYMPHONY_G2_ORIGIN` set in the environment, build, pack and upload:
 
    ```bash
-   npm run build
-   npx evenhub pack app.local.json dist -o symphony.ehpk
+   npm run pack
    npx evenhub upload symphony.ehpk -m "<changelog>"
    npx evenhub promote <version> --to beta
    ```
 
-3. Commit and push only the committed files. `app.local.json`, `dist/` and
-   `*.ehpk` are gitignored.
+3. Commit and push only the committed files. `dist/` and `*.ehpk` are
+   gitignored.
 
 `npx evenhub login` is interactive, so ask the user to run it if
 `npx evenhub self-check` shows the session is not valid.
