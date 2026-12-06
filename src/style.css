@@ -1,0 +1,82 @@
+/*
+ * The plugin phone page is a WebView inside the Even Realities app, so it
+ * follows the app's dark surface instead of inventing its own look.
+ */
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #232323;
+  color: #e5e5e5;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* Kill WebView zoom and rubber-band scrolling; the form is the whole page. */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+#app {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+  box-sizing: border-box;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0 0 24px;
+  color: #a3a3a3;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+label {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #c7c7c7;
+}
+
+input {
+  padding: 12px 14px;
+  border: 1px solid #3d3d3d;
+  border-radius: 10px;
+  background: #2d2d2d;
+  color: inherit;
+  /* 16px keeps iOS from zooming the page when a field is focused. */
+  font-size: 16px;
+}
+
+input:focus {
+  border-color: #8bc34a;
+  outline: none;
+}
+
+button {
+  margin-top: 24px;
+  padding: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #8bc34a;
+  color: #1c1c1c;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+button:active {
+  opacity: 0.8;
+}
+
+#status {
+  min-height: 1.5em;
+  margin: 12px 0 0;
+  color: #a3a3a3;
+}

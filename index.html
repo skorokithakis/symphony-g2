@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no"
+    />
+    <title>Symphony</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Symphony</h1>
+      <p class="hint">
+        These settings are stored on the phone and used by the glasses app.
+      </p>
+      <form id="settings-form">
+        <label for="symphony-base-url">Symphony base URL</label>
+        <input
+          id="symphony-base-url"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="https://symphony.example.com"
+        />
+
+        <label for="symphony-token">Symphony API token</label>
+        <input
+          id="symphony-token"
+          type="password"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+
+        <label for="soniox-api-key">Soniox API key</label>
+        <input
+          id="soniox-api-key"
+          type="password"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+
+        <label for="soniox-region">Soniox region</label>
+        <input
+          id="soniox-region"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="us"
+        />
+
+        <button type="submit">Save</button>
+        <p id="status" role="status"></p>
+      </form>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+.tickets/
+node_modules/
+dist/
+*.ehpk
+app.local.json

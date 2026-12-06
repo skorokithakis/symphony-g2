@@ -1,0 +1,26 @@
+{
+  "package_id": "com.stavros.symphony",
+  "edition": "202601",
+  "name": "Symphony",
+  "version": "0.1.1",
+  "min_sdk_version": "0.0.14",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "g2-microphone",
+      "desc": "Capture voice from the glasses microphone so tickets can be answered by speaking."
+    },
+    {
+      "name": "network",
+      "desc": "Reach the Symphony daemon and stream speech to text with Soniox.",
+      "whitelist": [
+        "wss://stt-rt.soniox.com",
+        "wss://stt-rt.eu.soniox.com",
+        "wss://stt-rt.jp.soniox.com",
+        "wss://stt-rt.in.soniox.com",
+        "https://symphony.example.com"
+      ]
+    }
+  ],
+  "supported_languages": ["en"]
+}
