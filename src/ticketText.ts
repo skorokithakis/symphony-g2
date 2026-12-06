@@ -1,3 +1,4 @@
+import { measureTextWrap } from '@evenrealities/pretext'
 import { TEXT_INNER_BOX } from './glasses'
 import { LINE_HEIGHT, paginate, truncateToLines } from './paginate'
 import { stripQuestionCallouts } from './questions'
@@ -22,18 +23,22 @@ function stripFooter(body: string): string {
 }
 
 /*
- * Two lines of the container are withheld from every page. The footer takes
- * the line after the reply, and the last line stays empty as a guard: pretext's
- * glyph widths were compared with the glasses for most characters, not all, so
- * a page that renders one line taller than measured pushes its footer onto
- * that line instead of off the screen.
+ * The footer takes the last line of the container and the page text gets every
+ * line above it. Each page is padded with blank lines so the footer is always
+ * on the bottom line, not right after the text. There is no guard line:
+ * pretext's glyph widths were compared with the glasses for most characters,
+ * not all, so a page that renders one line taller than measured pushes its
+ * footer off the screen. Stavros chose that over losing a line of text on
+ * every page.
  */
-const FOOTER_LINES = 2
+const FOOTER_LINES = 1
 
 const PAGE_BOX = {
   width: TEXT_INNER_BOX.width,
   height: TEXT_INNER_BOX.height - FOOTER_LINES * LINE_HEIGHT,
 }
+
+const PAGE_LINES = Math.floor(PAGE_BOX.height / LINE_HEIGHT)
 
 /*
  * The whole ticket text, before paging. main.ts compares this between polls to
@@ -70,10 +75,14 @@ export function ticketPages(message: string, questionCount: number): string[] {
    * last page has the longest one. The page count is only known after the
    * split, so the split is repeated with the longer footer whenever the count
    * gained a digit; that can happen only from 9 to 10, 99 to 100 and so on.
+   *
+   * The newlines that push the footer to the bottom line are counted too. A
+   * page has at least one line, so at most PAGE_LINES of them are needed, and
+   * the budget always reserves that many.
    */
-  const separator = '\n'
+  const longestSeparator = '\n'.repeat(PAGE_LINES)
   const footerBytes = (pages: number): number =>
-    textBytes(`${separator}${pages}/${pages}${questions}`)
+    textBytes(`${longestSeparator}${pages}/${pages}${questions}`)
   let budgeted = 1
   let content: string[] = []
   let gainedDigit = false
@@ -90,8 +99,15 @@ export function ticketPages(message: string, questionCount: number): string[] {
      * byte budget, such as a URL, still arrives here over the limit. Nothing
      * can be done with the rest on a later page, so it is cut.
      */
-    const budget = MAX_TEXT_BYTES - textBytes(separator + footer)
-    return `${truncateWithMarker(page, budget).trimEnd()}${separator}${footer}`
+    const budget = MAX_TEXT_BYTES - textBytes(longestSeparator + footer)
+    const text = truncateWithMarker(page, budget).trimEnd()
+    /*
+     * A cut overlong word can still measure more than PAGE_LINES lines, so
+     * the footer always gets at least the one newline that ends the text.
+     */
+    const lines = measureTextWrap(text, PAGE_BOX.width).lineCount
+    const separator = '\n'.repeat(Math.max(1, PAGE_LINES - lines + 1))
+    return `${text}${separator}${footer}`
   })
 }
 
