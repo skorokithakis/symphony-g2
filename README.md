@@ -13,8 +13,8 @@ list is fixed when the package is built. There is no shared public build, so
 you pack and upload your own private one:
 
 1. Set the `SYMPHONY_G2_ORIGIN` environment variable to the origin of your
-   Symphony daemon, such as `https://symphony.example.com`. An `https://`
-   origin with no path is required.
+   Symphony daemon, such as `https://symphony.example.com`. It must use
+   `https://`. A path is ignored, because the whitelist takes only the origin.
 2. Change `package_id` in `app.json` to one you own (package ids are unique on
    Even Hub).
 3. Build, pack and upload it as described in [Publish](#publish), and add your
@@ -156,7 +156,7 @@ npm run build
 To produce an installable package, `npm run pack` builds the app and packs
 `symphony.ehpk` from a manifest generated from `app.json` with the placeholder
 origin replaced by `SYMPHONY_G2_ORIGIN`. It fails if that variable is unset or
-is not an `https://` origin without a path.
+is not an `https://` URL.
 
 ## Publish
 

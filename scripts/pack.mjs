@@ -24,17 +24,27 @@ function fail(message) {
   process.exit(1)
 }
 
-const origin = process.env[ORIGIN_VARIABLE]
-if (!origin) {
-  fail(`${ORIGIN_VARIABLE} is not set. Set it to the https:// origin of your Symphony daemon.`)
+const configured = process.env[ORIGIN_VARIABLE]
+if (!configured) {
+  fail(`${ORIGIN_VARIABLE} is not set. Set it to the https:// URL of your Symphony daemon.`)
 }
 
-// `@` is excluded so credentials can't be smuggled in through the whitelist.
-if (!/^https:\/\/[^/?#@\s]+$/.test(origin)) {
-  fail(
-    `${ORIGIN_VARIABLE} must be an https:// origin with no path, query or fragment, such as https://symphony.example.com.`,
-  )
+/*
+ * The whitelist takes origins, but the value is often copied from the daemon's
+ * base URL, which may carry a path. Reducing it to its origin accepts both
+ * forms. The value is not echoed in errors, because this script runs in CI
+ * logs and Symphony sandboxes.
+ */
+let url
+try {
+  url = new URL(configured)
+} catch {
+  fail(`${ORIGIN_VARIABLE} is not a valid URL.`)
 }
+if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') {
+  fail(`${ORIGIN_VARIABLE} must be an https:// URL without credentials.`)
+}
+const origin = url.origin
 
 const committed = readFileSync(COMMITTED_MANIFEST, 'utf8')
 if (!committed.includes(PLACEHOLDER)) {

@@ -10,8 +10,9 @@ printed (in commits, tickets, gnosis entries, the README or terminal output).
 - The real origin comes from the `SYMPHONY_G2_ORIGIN` environment variable at
   pack time. `npm run pack` builds the app, replaces the placeholder in a copy
   of `app.json` written to the OS temp dir, and packs `symphony.ehpk` from that
-  copy. It fails if the variable is unset, is not an `https://` origin without
-  a path, or the placeholder is missing from `app.json`.
+  copy. Only the origin of the value is used, so a base URL with a path also
+  works. It fails if the variable is unset, is not an `https://` URL, or the
+  placeholder is missing from `app.json`.
 - Never ask for the value of `SYMPHONY_G2_ORIGIN` and never write it to a file
   in the repository.
 
