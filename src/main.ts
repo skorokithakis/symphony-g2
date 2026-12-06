@@ -41,7 +41,8 @@ import {
   errorText,
   replyConfirmText,
   settingsText,
-  ticketText,
+  ticketMessage,
+  ticketPages,
 } from './ticketText'
 import './style.css'
 
@@ -121,6 +122,17 @@ const skips = new Map<string, number>()
 
 /* Re-drawing identical text would reset the container's scroll position. */
 let shownText: string | null = null
+
+/*
+ * The ticket text is paged. `pages` and `pageIndex` describe the ticket text
+ * on screen and are only valid while `current` is set. `pageKey` is what the
+ * pages were made from, the message and the question count that the footer
+ * shows: the same key keeps the page when a poll repeats the ticket or the
+ * question flow returns to it, and any other key starts at page 1.
+ */
+let pageKey: string | null = null
+let pages: string[] = []
+let pageIndex = 0
 
 /*
  * Every screen change runs here, one at a time, so an input event, a settings
@@ -255,8 +267,26 @@ async function applyTicket(
   reply: TicketComment,
 ): Promise<void> {
   if (epoch !== transition) return
+  const count = reply.questions.length
+  const message = ticketMessage(ticket, reply)
+  const key = `${count}\n${message}`
+  const unchanged = key === pageKey
+  const index = unchanged ? pageIndex : 0
+  const list = unchanged ? pages : ticketPages(message, count)
+
   /* Input may only act on a ticket that is actually on screen. */
-  if (await render(ticketText(ticket, reply))) current = { ticket, reply }
+  if (!(await render(list[index]))) return
+  /*
+   * A new reply whose first page reads the same as the old one's (the same
+   * header, a reply that starts with the same words) is not redrawn, so the
+   * generation is moved here: gestures queued for the old reply must not
+   * turn the page of the new one.
+   */
+  if (!unchanged) screenGeneration += 1
+  pageKey = key
+  pages = list
+  pageIndex = index
+  current = { ticket, reply }
 }
 
 async function applyText(epoch: number, text: string): Promise<void> {
@@ -264,9 +294,32 @@ async function applyText(epoch: number, text: string): Promise<void> {
   if (await render(text)) current = null
 }
 
+/*
+ * `pages` always belongs to `current`, so this shows the page the reader was
+ * on after a reply was discarded or the question flow was cancelled.
+ */
 async function showCurrentTicket(): Promise<boolean> {
   if (current === null) return render('Nothing needs input')
-  return render(ticketText(current.ticket, current.reply))
+  return render(pages[pageIndex])
+}
+
+/*
+ * A negative step goes to the previous page, a positive one to the next. A
+ * swipe past the first or last page leaves the screen as it is. The page only
+ * changes once the glasses show the new one, so a failed upgrade can be
+ * retried with another swipe.
+ */
+async function turnPage(step: number): Promise<void> {
+  /*
+   * Swipes belong to the ticket page, not to a recording, a confirm screen,
+   * the question flow or the menu. An error line can be on screen while
+   * `current` is still set, so the shown text is what decides.
+   */
+  if (!isViewing() || menuOpen || current === null) return
+  if (!textLayout || shownText !== pages[pageIndex]) return
+  const target = pageIndex + step
+  if (target < 0 || target >= pages.length) return
+  if (await render(pages[target])) pageIndex = target
 }
 
 /*
@@ -575,6 +628,8 @@ await startGlassesPage(bridge, initialText, {
   onLongPressRelease: () => {
     void enqueueTransition(finishRecording)
   },
+  onScrollTop: () => onGesture(() => turnPage(-1)),
+  onScrollBottom: () => onGesture(() => turnPage(1)),
   onAudio: (pcm) => {
     recording?.session.sendAudio(pcm)
   },

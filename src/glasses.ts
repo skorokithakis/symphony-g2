@@ -23,6 +23,21 @@ const LIST_CONTAINER_ID = 2
 const LIST_CONTAINER_NAME = 'questions'
 
 /*
+ * Geometry of the full-screen text container. The padding and border widths
+ * are part of the measurement contract: the pager in ticketText.ts lays text
+ * out against the inner box, so a change here must reach it.
+ */
+const TEXT_WIDTH = 576
+const TEXT_HEIGHT = 288
+const TEXT_PADDING = 4
+const TEXT_BORDER = 0
+
+export const TEXT_INNER_BOX = {
+  width: TEXT_WIDTH - 2 * (TEXT_PADDING + TEXT_BORDER),
+  height: TEXT_HEIGHT - 2 * (TEXT_PADDING + TEXT_BORDER),
+}
+
+/*
  * Menu item ids are part of the protocol between the page and the handler in
  * main.ts. They are exported so the two cannot drift apart, and they start at
  * one because zero is reserved by the contextual menu protocol.
@@ -50,6 +65,10 @@ export type GlassesHandlers = {
   onForegroundExit?: () => void
   onLongPressStart?: () => void
   onLongPressRelease?: () => void
+  /* A swipe up. Scroll gestures arrive on `textEvent`. */
+  onScrollTop?: () => void
+  /* A swipe down. */
+  onScrollBottom?: () => void
   onAudio?: (pcm: Uint8Array) => void
 }
 
@@ -58,7 +77,9 @@ export type GlassesHandlers = {
  * route text-container gestures through `textEvent`, list containers through
  * `listEvent`, and newer templates also see taps and double taps on `sysEvent`.
  * The ticket guarantees long presses arrive on `sysEvent`, which is why that
- * envelope is preferred when several are present.
+ * envelope is preferred when several are present. Reading the type from every
+ * envelope rather than from a fixed one is what lets the same handler work on
+ * the simulator, where taps arrive on `sysEvent`, and on the glasses.
  */
 function eventType(event: EvenHubEvent): OsEventTypeList | undefined {
   const type =
@@ -131,6 +152,12 @@ function dispatch(event: EvenHubEvent, handlers: GlassesHandlers): void {
     case OsEventTypeList.FOREGROUND_EXIT_EVENT:
       handlers.onForegroundExit?.()
       return
+    case OsEventTypeList.SCROLL_TOP_EVENT:
+      handlers.onScrollTop?.()
+      return
+    case OsEventTypeList.SCROLL_BOTTOM_EVENT:
+      handlers.onScrollBottom?.()
+      return
   }
 }
 
@@ -138,11 +165,11 @@ function pageText(content: string, height: number, capture: number): TextContain
   return new TextContainerProperty({
     xPosition: 0,
     yPosition: 0,
-    width: 576,
+    width: TEXT_WIDTH,
     height,
-    borderWidth: 0,
+    borderWidth: TEXT_BORDER,
     borderColor: 5,
-    paddingLength: 4,
+    paddingLength: TEXT_PADDING,
     containerID: TEXT_CONTAINER_ID,
     containerName: TEXT_CONTAINER_NAME,
     content,
@@ -178,7 +205,7 @@ export async function startGlassesPage(
   const result = await bridge.createStartUpPageContainer(
     new CreateStartUpPageContainer({
       containerTotalNum: 1,
-      textObject: [pageText(text, 288, 1)],
+      textObject: [pageText(text, TEXT_HEIGHT, 1)],
       menuObject: menu,
     }),
   )
@@ -210,7 +237,7 @@ export function rebuildTextPage(
     bridge,
     new RebuildPageContainer({
       containerTotalNum: 1,
-      textObject: [pageText(text, 288, 1)],
+      textObject: [pageText(text, TEXT_HEIGHT, 1)],
     }),
   )
 }

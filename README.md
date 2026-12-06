@@ -89,9 +89,15 @@ comment whose kind is `final`, `final · ...`, `context: ...`, `error`,
 while Symphony waits for its next poll.
 
 The header shows the ticket id and title, followed by the agent's message with
-its `*Symphony · ...*` footer removed and long messages cut at the text
-container's byte limit with `(truncated)` appended. Polling leaves an unchanged
-ticket alone, so the scroll position survives.
+its `*Symphony · ...*` footer removed. A long reply is split into screen-sized
+pages, and each page ends with a `<page>/<total>` footer. Swipe down for the
+next page and swipe up for the previous one; a swipe past the first or last
+page does nothing. Polling leaves an unchanged ticket on its page. A new reply
+or another ticket starts at page 1.
+
+A title longer than one page is cut with an ellipsis. A run of text without
+spaces that is longer than a page, such as a long URL, is cut off at the
+screen edge.
 
 The contextual menu has two items:
 
@@ -178,7 +184,8 @@ accepted (`npx evenhub testers` shows `Active`).
 | `src/questions.ts` | Question callout stripping, list rows and answer body formatting. |
 | `src/flow.ts` | Question-page and review-page state transitions. |
 | `src/text.ts` | UTF-8 byte truncation, preview budgets and the text container limit. |
-| `src/ticketText.ts` | Glasses text formatting, footer stripping and truncation. |
+| `src/paginate.ts` | Splitting text into pages with the glasses' glyph widths. |
+| `src/ticketText.ts` | Glasses text formatting, ticket pages and footer stripping. |
 | `src/glasses.ts` | Startup page, text/list rebuilds, menu, input dispatch and exit handling. |
 | `src/style.css` | Phone page styling. |
 | `app.json` | Even Hub manifest, including network and microphone permissions. |
