@@ -65,7 +65,7 @@ function plain(text: string): string {
   return text.replaceAll('*', '∗')
 }
 
-export function listItemText(text: string): string {
+function listItemText(text: string): string {
   return truncateToBytes(text, MAX_LIST_ITEM_BYTES).trimEnd()
 }
 

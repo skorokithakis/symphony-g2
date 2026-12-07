@@ -1,5 +1,7 @@
-import { MAX_LIST_ROWS, listItemText } from './questions'
+import { LINE_HEIGHT, truncateToLines } from './paginate'
+import { MAX_LIST_ITEM_BYTES, MAX_LIST_ROWS } from './questions'
 import type { TicketComment, TicketSummary } from './symphony'
+import { truncateWithEllipsis } from './text'
 
 /*
  * A turn ends only on these kinds. `workspace`, `attachments` and `ignored`
@@ -80,8 +82,22 @@ export function newestFirst(tickets: TicketSummary[]): TicketSummary[] {
     .slice(0, MAX_LIST_ROWS)
 }
 
-/* One row of the start screen, cut to the SDK's list item limit. */
+/*
+ * The width a list row may fill on one line. The list draws its own padding
+ * and selection border, whose sizes the SDK does not state, so this is a guess
+ * left well inside the 576 px screen. A row that wrapped onto a second line
+ * sat tight against the border on the glasses and looked broken, so rows are
+ * cut to one line instead.
+ */
+const ROW_BOX = { width: 520, height: LINE_HEIGHT }
+
+/*
+ * One row of the start screen, one line wide and within the SDK's byte limit.
+ * The byte cut comes first so that both cuts end in an ellipsis; the width cut
+ * only shortens the text further, so it cannot break the byte limit again.
+ */
 export function ticketRow(ticket: TicketSummary): string {
-  return listItemText(`${ticket.id} · ${ticket.title}`)
+  const text = `${ticket.id} · ${ticket.title}`
+  return truncateToLines(truncateWithEllipsis(text, MAX_LIST_ITEM_BYTES), ROW_BOX)
 }
 
